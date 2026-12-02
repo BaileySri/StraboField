@@ -8,9 +8,11 @@ import {sendFactorReaction} from './qaqc_funcs';
 import QAQCAdvice from './QAQCAdvice';
 import {
   completenessPercent,
+  FIXABILITY_LABELS,
   resolveQAQC,
   rulingColor,
-  rulingLabel,
+  SEVERITY_COLORS,
+  SEVERITY_LABELS,
 } from './qaqcParse';
 import TextInputModal from '../../shared/ui/TextInputModal';
 import PageHeader from '../page/PageHeader';
@@ -39,9 +41,12 @@ const loadFactorReactions = (spotId) => {
 const QAQC = ({page}) => {
   /* Data Hooks */
 
-  const existingQAQC = useSelector(state => state.spot.selectedSpot?.properties?.qaqc);
-  const spotName = useSelector(state => state.spot.selectedSpot?.properties?.name);
   const spotId = useSelector(state => state.spot.selectedSpot?.properties?.id);
+  const spotName = useSelector(state => state.spot.selectedSpot?.properties?.name);
+  // New structured spot block lives in the project-level qaqc container.
+  const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
+  const existingQAQC = projectQAQC.spots?.[spotId]
+    || state.spot.selectedSpot?.properties?.qaqc; // legacy per-spot fallback
   const encodedLogin = useSelector(state => state.user.encoded_login);
   const toast = useToast();
 
@@ -64,12 +69,15 @@ const QAQC = ({page}) => {
 
   const qaqc = resolveQAQC(existingQAQC);
   const percent = completenessPercent(existingQAQC);
-  const nIssues = (qaqc.completenessFactors || []).length;
-  const nRichness = (qaqc.richnessFactors || []).length;
+  const nIssues = qaqc.nIssues;
+  const nRichness = qaqc.nRichness;
+  const display = qaqc.display; // {blocked, tier, tier_label, score, ...}
+  const blocked = display && display.blocked;
 
   /* Logic Helpers */
 
-  const factorKey = (facet, factor) => `${facet}:${factor}`;
+  // Reaction key is the finding's rule_id (stable across reruns).
+  const factorKey = (purpose, ruleId) => `${purpose}:${ruleId}`;
 
   // Reactions are stored per spot so they survive page changes and QAQC reruns.
   const saveReaction = (facet, factor, reaction) => {
@@ -78,26 +86,26 @@ const QAQC = ({page}) => {
     localStorage.setItem(FACTOR_REACTION_KEY, JSON.stringify(all));
   };
 
-  const openDisagree = (facet, index, factor) => {
-    if (submitted[factorKey(facet, factor)]) return;
+  const openDisagree = (purpose, ruleId) => {
+    if (submitted[factorKey(purpose, ruleId)]) return;
     setReasonText('');
-    setDisagree({facet, index, factor});
+    setDisagree({purpose, ruleId});
   };
 
   /* Event Handlers */
 
-  const submitReaction = async (facet, factor, reaction, reason) => {
+  const submitReaction = async (purpose, ruleId, reaction, reason) => {
     if (!spotId) {
       toast.show('No spot id; cannot record a reaction.', {type: 'error', duration: 4000});
       return;
     }
-    if (submitted[factorKey(facet, factor)]) return;
+    if (submitted[factorKey(purpose, ruleId)]) return;
 
     setSending(true);
     try {
-      await sendFactorReaction(spotId, facet, factor, reaction, reason, encodedLogin);
-      setSubmitted(prev => ({...prev, [factorKey(facet, factor)]: reaction}));
-      saveReaction(facet, factor, reaction);
+      await sendFactorReaction(spotId, purpose, ruleId, reaction, reason, encodedLogin);
+      setSubmitted(prev => ({...prev, [factorKey(purpose, ruleId)]: reaction}));
+      saveReaction(purpose, ruleId, reaction);
       toast.show('Feedback recorded.', {type: 'success', duration: 2000});
     }
     catch (err) {
@@ -127,52 +135,79 @@ const QAQC = ({page}) => {
           <View style={styles.scoreCard}>
             <View style={styles.scoreTop}>
               <View style={[styles.rulingBadge, {backgroundColor: rulingColor(qaqc.ruling)}]}>
-                <Text style={styles.rulingBadgeText}>{rulingLabel(qaqc.ruling)}</Text>
+                <Text style={styles.rulingBadgeText}>
+                  {display && display.tier_label ? display.tier_label : rulingLabel(qaqc.ruling)}
+                </Text>
               </View>
-              <Text style={styles.scoreTitle}>Spot Completeness</Text>
+              <Text style={styles.scoreTitle}>Spot Quality</Text>
             </View>
 
             <View style={styles.scoreStats}>
               <View style={styles.stat}>
                 <Text style={styles.statValue}>{nIssues}</Text>
-                <Text style={styles.statLabel}>missing field(s)</Text>
+                <Text style={styles.statLabel}>completeness issues</Text>
               </View>
               <View style={styles.stat}>
                 <Text style={styles.statValue}>{nRichness}</Text>
                 <Text style={styles.statLabel}>enrichment ideas</Text>
               </View>
               <View style={styles.stat}>
-                <Text style={[styles.statValue, percent === null ? styles.statValueMuted : '']}>
-                  {percent === null ? '—' : `${percent}%`}
+                <Text style={[styles.statValue, display && display.score === null ? styles.statValueMuted : '']}>
+                  {display && display.score !== null ? display.score : (percent === null ? '—' : `${percent}%`)}
                 </Text>
-                <Text style={styles.statLabel}>completeness</Text>
+                <Text style={styles.statLabel}>usefulness</Text>
               </View>
             </View>
+            {display && display.tooltip ? <Text style={styles.tooltip}>{display.tooltip}</Text> : null}
             {spotName ? <Text style={styles.spotName}>{spotName}</Text> : null}
           </View>
 
-          {/* Missing fields, grouped by facet */}
+          {/* Blocked view for critical records */}
+          {blocked ? (
+            <View style={styles.blockedCard}>
+              <Text style={styles.blockedTitle}>BLOCKED</Text>
+              <Text style={styles.blockedText}>
+                This spot has a critical defect that caps its quality. Resolve it to unblock.
+              </Text>
+              {display.path && display.path.length > 1 ? (
+                <View style={styles.blockedPath}>
+                  {display.path.slice(1).map((seg, i) => (
+                    <Text key={i} style={styles.blockedPathItem}>• {seg}</Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* Findings, grouped by purpose */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>WHAT'S MISSING</Text>
-            {qaqc.facets.length === 0 ? (
-              <Text style={styles.sectionEmpty}>No completeness issues found for this spot.</Text>
-            ) : qaqc.facets.map(facet => (
-              <View key={facet.key} style={styles.facet}>
-                <Text style={styles.facetLabel}>{facet.label}</Text>
-                {facet.factors.map((factor, i) => {
-                  const done = submitted[factorKey(facet.key, factor)];
-                  // This row's disagree modal is open (reason being typed).
+            <Text style={styles.sectionTitle}>ISSUES & ENRICHMENT</Text>
+            {qaqc.findingsByPurpose.length === 0 ? (
+              <Text style={styles.sectionEmpty}>No issues found for this spot.</Text>
+            ) : qaqc.findingsByPurpose.map(group => (
+              <View key={group.key} style={styles.facet}>
+                <Text style={styles.facetLabel}>{group.label}</Text>
+                {group.findings.map(f => {
+                  const ruleKey = factorKey(group.key, f.rule_id);
+                  const done = submitted[ruleKey];
                   const disagreeOpen = disagree
-                    && disagree.facet === facet.key && disagree.factor === factor;
-                  // Hide only once the server has recorded the disagree.
+                    && disagree.purpose === group.key && disagree.ruleId === f.rule_id;
                   if (done === 'disagree') return null;
                   return (
-                    <View key={i} style={styles.facetRow}>
-                      <Text numberOfLines={2} style={styles.facetItem}>• {factor}</Text>
+                    <View key={f.rule_id} style={styles.facetRow}>
+                      <View style={styles.findingBody}>
+                        <View style={styles.badges}>
+                          <View style={[styles.badge, {backgroundColor: SEVERITY_COLORS[f.severity] || '#888'}]}>
+                            <Text style={styles.badgeText}>{SEVERITY_LABELS[f.severity] || f.severity}</Text>
+                          </View>
+                          <Text style={styles.fixLabel}>{FIXABILITY_LABELS[f.fixability] || f.fixability}</Text>
+                        </View>
+                        <Text numberOfLines={2} style={styles.facetItem}>{f.message}</Text>
+                      </View>
                       <View style={styles.reactionButtons}>
                         <Text
                           accessibilityLabel={'Agree with this issue'}
-                          onPress={() => submitReaction(facet.key, factor, 'agree', null)}
+                          onPress={() => submitReaction(group.key, f.rule_id, 'agree', null)}
                           style={[styles.reactionBtn, done === 'agree' && styles.reactionBtnActive,
                             disagreeOpen && styles.reactionBtnDisabled,
                             sending && !done && {opacity: 0.5}]}
@@ -181,7 +216,7 @@ const QAQC = ({page}) => {
                         </Text>
                         <Text
                           accessibilityLabel={'Disagree with this issue'}
-                          onPress={() => openDisagree(facet.key, i, factor)}
+                          onPress={() => openDisagree(group.key, f.rule_id)}
                           style={[styles.reactionBtn, disagreeOpen && styles.reactionBtnActive,
                             done === 'agree' && styles.reactionBtnDisabled,
                             sending && !done && {opacity: 0.5}]}
@@ -226,7 +261,7 @@ const QAQC = ({page}) => {
           buttonText={'Submit Disagreement'}
           dialogTitle={'Why do you disagree?'}
           multiline
-          onActionPressed={() => submitReaction(disagree.facet, disagree.factor, 'disagree', reasonText)}
+          onActionPressed={() => submitReaction(disagree.purpose, disagree.ruleId, 'disagree', reasonText)}
           onCancelPress={() => setDisagree(null)}
           onChangeText={setReasonText}
           placeholder={'Explain why this issue is not a real problem...'}
@@ -243,6 +278,48 @@ const styles = StyleSheet.create({
     color: '#2e8b57',
     fontSize: 14,
     fontWeight: '700',
+  },
+  badge: {
+    borderRadius: 4,
+    marginRight: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  badges: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    marginBottom: 2,
+  },
+  blockedCard: {
+    backgroundColor: '#fdecea',
+    borderColor: '#c0392b',
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 10,
+    padding: 10,
+  },
+  blockedPath: {
+    marginTop: 6,
+  },
+  blockedPathItem: {
+    color: '#7b241c',
+    fontSize: 11,
+  },
+  blockedText: {
+    color: '#7b241c',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  blockedTitle: {
+    color: '#c0392b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 4,
   },
   container: {
     backgroundColor: '#f7f7f7',
@@ -277,6 +354,14 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     flexDirection: 'row',
     marginBottom: 4,
+  },
+  findingBody: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  fixLabel: {
+    color: '#888888',
+    fontSize: 10,
   },
   mlCard: {
     backgroundColor: '#eaf2f8',
@@ -380,6 +465,11 @@ const styles = StyleSheet.create({
     color: '#666666',
     fontSize: 11,
     marginTop: 8,
+  },
+  tooltip: {
+    color: '#555555',
+    fontSize: 11,
+    marginTop: 6,
   },
   stat: {
     alignItems: 'center',

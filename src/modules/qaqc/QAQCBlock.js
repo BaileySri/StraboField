@@ -1,0 +1,211 @@
+import React, {useState} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
+
+import {useSelector} from 'react-redux';
+
+import {
+  FIXABILITY_LABELS,
+  resolveQAQC,
+  rulingColor,
+  rulingLabel,
+  SEVERITY_COLORS,
+  SEVERITY_LABELS,
+} from './qaqcParse';
+import QAQCAdvice from './QAQCAdvice';
+import QAQCAdviceButton from './QAQCAdviceButton';
+
+// A compact QAQC card that works at the spot, dataset, and project level.
+// The structured block lives in the project-level qaqc container, so every
+// scope reads state.project.project.qaac. A per-spot legacy block on the
+// spot's own properties is honored as a fallback for old data.
+const QAQCBlock = ({scope, id, title}) => {
+  /* Data Hooks */
+
+  const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
+  const legacySpotQAQC = useSelector(state => state.spot.selectedSpot?.properties?.qaqc);
+
+  // On-demand AI advice for this object. Regenerated per object; not persisted.
+  const [advice, setAdvice] = useState(null);
+
+  /* Derived Variables */
+
+  let block;
+  if (scope === 'spot') block = projectQAQC.spots?.[id] || legacySpotQAQC;
+  else if (scope === 'dataset') block = projectQAQC.datasets?.[id];
+  else if (scope === 'project') block = projectQAQC.project;
+
+  const qaqc = resolveQAQC(block);
+  const display = qaqc.display;
+
+  if (!qaqc.present) return null;
+
+  const tierLabel = display?.tier_label || rulingLabel(qaqc.ruling);
+  const score = display?.score;
+  const blocked = display?.blocked;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.top}>
+        <View style={[styles.badge, {backgroundColor: rulingColor(qaqc.ruling)}]}>
+          <Text style={styles.badgeText}>{tierLabel}</Text>
+        </View>
+        <Text style={styles.title}>{title || scope}</Text>
+        {score !== null && score !== undefined ? (
+          <Text style={styles.score}>{score}</Text>
+        ) : null}
+      </View>
+
+      {display?.tooltip ? <Text style={styles.tooltip}>{display.tooltip}</Text> : null}
+
+      {blocked ? (
+        <View style={styles.blocked}>
+          <Text style={styles.blockedTitle}>BLOCKED</Text>
+          {display?.path && display.path.length > 1 ? (
+            <View style={styles.blockedPath}>
+              {display.path.slice(1).map((seg, i) => (
+                <Text key={i} style={styles.blockedPathItem}>• {seg}</Text>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Findings grouped by purpose, same shape as the full QAQC screen */}
+      {qaqc.findingsByPurpose.length > 0 ? (
+        <View style={styles.findings}>
+          {qaqc.findingsByPurpose.map(group => (
+            <View key={group.key} style={styles.group}>
+              <Text style={styles.groupLabel}>{group.label}</Text>
+              {group.findings.map(f => (
+                <View key={f.rule_id} style={styles.finding}>
+                  <View style={styles.badges}>
+                    <View style={[styles.sevBadge, {backgroundColor: SEVERITY_COLORS[f.severity] || '#888'}]}>
+                      <Text style={styles.sevBadgeText}>{SEVERITY_LABELS[f.severity] || f.severity}</Text>
+                    </View>
+                    <Text style={styles.fixLabel}>{FIXABILITY_LABELS[f.fixability] || f.fixability}</Text>
+                  </View>
+                  <Text numberOfLines={2} style={styles.findingText}>{f.message}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={styles.clean}>No issues found.</Text>
+      )}
+
+      {/* On-demand AI advice for this single object (spot, dataset, or project) */}
+      <QAQCAdviceButton scope={scope} id={id} onGenerated={setAdvice} />
+      <QAQCAdvice advice={advice} />
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  badge: {
+    borderRadius: 4,
+    marginRight: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  badges: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    marginBottom: 2,
+  },
+  blocked: {
+    backgroundColor: '#fdecea',
+    borderColor: '#c0392b',
+    borderRadius: 6,
+    borderWidth: 1,
+    marginBottom: 6,
+    padding: 6,
+  },
+  blockedPath: {
+    marginTop: 4,
+  },
+  blockedPathItem: {
+    color: '#7b241c',
+    fontSize: 11,
+  },
+  blockedTitle: {
+    color: '#c0392b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderColor: '#dddddd',
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 8,
+    marginHorizontal: 10,
+    padding: 10,
+  },
+  clean: {
+    color: '#2e8b57',
+    fontSize: 12,
+  },
+  finding: {
+    marginBottom: 4,
+  },
+  findingText: {
+    color: '#333333',
+    fontSize: 12,
+  },
+  findings: {
+    marginTop: 6,
+  },
+  fixLabel: {
+    color: '#888888',
+    fontSize: 10,
+  },
+  group: {
+    marginBottom: 6,
+  },
+  groupLabel: {
+    color: '#2471a3',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  score: {
+    color: '#333333',
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 'auto',
+  },
+  sevBadge: {
+    borderRadius: 4,
+    marginRight: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  sevBadgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  title: {
+    color: '#333333',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  top: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+  tooltip: {
+    color: '#555555',
+    fontSize: 11,
+    marginBottom: 4,
+  },
+});
+
+export default QAQCBlock;

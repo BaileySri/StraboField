@@ -22,6 +22,7 @@ import DateInputField from '../../form/inputs/DateInputField';
 import NumberInputField from '../../form/inputs/NumberInputField';
 import TextInputField from '../../form/inputs/TextInputField';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
+import QAQCBlock from '../../qaqc/QAQCBlock';
 import RunQAQC from '../../qaqc/RunQAQC';
 import {setReadOnlyDatasetsIds, updatedDatasetProperties} from '../projects.slice';
 import useProject from '../useProject';
@@ -329,6 +330,7 @@ const DatasetDetail = ({closeDetailView, dataset}) => {
         {renderSpotsField()}
         {renderImagesField()}
         <LittleSpacer/>
+        <QAQCBlock id={dataset.id} scope={'dataset'} title={'Dataset QAQC'}/>
         <RunQAQC dataset={dataset}/>
         {renderReadOnlyDatasetButton()}
         <LittleSpacer/>
