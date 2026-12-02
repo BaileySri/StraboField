@@ -6,6 +6,10 @@ const basicAuth = token => ({type: 'basic', token});
 // Timeout in seconds, applied server-side to the whole run
 export const QAQC_TIMEOUT_S = 60;
 
+// The local LLM can take tens of seconds per object, so on-demand advice gets a
+// much longer window than a QAQC run. One button press = one object = one call.
+export const ADVICE_TIMEOUT_S = 130;
+
 export const startQAQC = async (dataset, projectID, encodedLogin, toast, toast_id,
   timeoutS = QAQC_TIMEOUT_S) => {
   // Check for dataset id and encoded login
@@ -114,6 +118,38 @@ export const sendFactorReaction = async (spotId, facet, factor, reaction, reason
     throw new Error(`server rejected the reaction (HTTP ${response.status})`);
   }
   return response;
+};
+
+// Request AI advice for ONE spot, dataset, or project, on demand.
+// Returns the {advice: {...}, scope, id} payload, or null if the server
+// could not produce advice (bad id, engine has no result, LLM unreachable).
+export const requestAdvice = async (scope, id, projectId, encodedLogin,
+  timeoutS = ADVICE_TIMEOUT_S) => {
+  if (!scope) throw new Error('scope is required (spot|dataset|project)');
+  if (scope !== 'project' && !id) throw new Error('id is required for spot and dataset scope');
+  if (!encodedLogin) throw new Error('User credentials are missing');
+
+  const params = new URLSearchParams({
+    'plainreq': 'true',
+    'action': 'advice',
+    'scope': scope,
+    'pid': projectId || '',
+    'timeout': timeoutS,
+  });
+  if (scope !== 'project') params.set('id', id);
+
+  // Passing options makes getRequest hand back the raw Response, so parse the
+  // JSON body here and surface the handler's {ok, advice|error} envelope.
+  const response = await getRequest(`${QAQC_PATHS.URL}/api.php?${params.toString()}`, basicAuth(encodedLogin),
+    {timeout: timeoutS * 1000 + 5000});
+  if (!response.ok) {
+    throw new Error(`advice request failed (HTTP ${response.status})`);
+  }
+  const body = await response.json();
+  if (!body || body.ok === false) {
+    throw new Error(body?.error || 'advice generation failed on the server');
+  }
+  return body;
 };
 
 export const runQAQC = async (dataset, currentProjectId, encodedLogin, toast, toast_id,
