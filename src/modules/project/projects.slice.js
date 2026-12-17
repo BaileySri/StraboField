@@ -20,7 +20,6 @@ const normalizeProject = (project) => {
   if (!project.relationship_types) project.relationship_types = DEFAULT_RELATIONSHIP_TYPES;
   if (!project.templates) project.templates = {};
   if (!project.useContinuousTagging) project.useContinuousTagging = false;
-  if (!project.ai_advice) project.ai_advice = {};
   if (project.reports) project.reports = migrateReportTimestamps(project.reports);
   return project;
 };

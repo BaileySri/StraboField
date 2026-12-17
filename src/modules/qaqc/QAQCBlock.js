@@ -3,6 +3,8 @@ import {StyleSheet, Text, View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
+import QAQCAdvice from './QAQCAdvice';
+import QAQCAdviceButton from './QAQCAdviceButton';
 import {
   FIXABILITY_LABELS,
   resolveQAQC,
@@ -12,8 +14,6 @@ import {
   SEVERITY_LABELS,
 } from './qaqcParse';
 import {updatedProject} from '../project/projects.slice';
-import QAQCAdvice from './QAQCAdvice';
-import QAQCAdviceButton from './QAQCAdviceButton';
 
 // A compact QAQC card that works at the spot, dataset, and project level.
 // The structured block lives in the project-level qaqc container, so every
@@ -24,7 +24,6 @@ const QAQCBlock = ({scope, id, title}) => {
 
   const dispatch = useDispatch();
   const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
-  const projectAIAdvice = useSelector(state => state.project.project?.ai_advice) || {};
   const legacySpotQAQC = useSelector(state => state.spot.selectedSpot?.properties?.qaqc);
 
   /* Derived Variables */
@@ -34,7 +33,11 @@ const QAQCBlock = ({scope, id, title}) => {
   else if (scope === 'dataset') block = projectQAQC.datasets?.[id];
   else if (scope === 'project') block = projectQAQC.project;
 
-  const advice = projectAIAdvice[id];
+  // Advice is stored under qaqc.spots[id].advice (or qaqc.datasets[id].advice, or qaqc.project.advice)
+  const qaqcScope = scope === 'spot' ? 'spots' : scope === 'dataset' ? 'datasets' : 'project';
+  const advice = scope === 'project' 
+    ? projectQAQC[qaqcScope]?.advice 
+    : projectQAQC[qaqcScope]?.[id]?.advice;
 
   const qaqc = resolveQAQC(block);
   const display = qaqc.display;
@@ -101,8 +104,18 @@ const QAQCBlock = ({scope, id, title}) => {
         advice={advice}
         id={id}
         onGenerated={(newAdvice) => {
-          const updated = {...projectAIAdvice, [id]: newAdvice};
-          dispatch(updatedProject({field: 'ai_advice', value: updated}));
+          // Store under qaqc.spots[id].advice, qaqc.datasets[id].advice, or qaqc.project.advice
+          const updated = JSON.parse(JSON.stringify(projectQAQC));
+          if (scope === 'project') {
+            if (!updated.project) updated.project = {};
+            updated.project.advice = newAdvice;
+          }
+ else {
+            if (!updated[qaqcScope]) updated[qaqcScope] = {};
+            if (!updated[qaqcScope][id]) updated[qaqcScope][id] = {};
+            updated[qaqcScope][id].advice = newAdvice;
+          }
+          dispatch(updatedProject({field: 'qaqc', value: updated}));
         }}
         scope={scope}
       />
@@ -206,14 +219,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  top: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    marginBottom: 4,
-  },
   tooltip: {
     color: '#555555',
     fontSize: 11,
+    marginBottom: 4,
+  },
+  top: {
+    alignItems: 'center',
+    flexDirection: 'row',
     marginBottom: 4,
   },
 });
