@@ -35,8 +35,8 @@ const QAQCBlock = ({scope, id, title}) => {
 
   // Advice is stored under qaqc.spots[id].advice (or qaqc.datasets[id].advice, or qaqc.project.advice)
   const qaqcScope = scope === 'spot' ? 'spots' : scope === 'dataset' ? 'datasets' : 'project';
-  const advice = scope === 'project' 
-    ? projectQAQC[qaqcScope]?.advice 
+  const advice = scope === 'project'
+    ? projectQAQC[qaqcScope]?.advice
     : projectQAQC[qaqcScope]?.[id]?.advice;
 
   const qaqc = resolveQAQC(block);
@@ -104,16 +104,20 @@ const QAQCBlock = ({scope, id, title}) => {
         advice={advice}
         id={id}
         onGenerated={(newAdvice) => {
-          // Store under qaqc.spots[id].advice, qaqc.datasets[id].advice, or qaqc.project.advice
+          // Merge into the block already shown for this object. For spots the
+          // block may still live on the spot properties, so writing a fresh
+          // empty block here would shadow it and drop the findings.
           const updated = JSON.parse(JSON.stringify(projectQAQC));
           if (scope === 'project') {
             if (!updated.project) updated.project = {};
             updated.project.advice = newAdvice;
           }
- else {
+          else {
             if (!updated[qaqcScope]) updated[qaqcScope] = {};
-            if (!updated[qaqcScope][id]) updated[qaqcScope][id] = {};
-            updated[qaqcScope][id].advice = newAdvice;
+            const existing = updated[qaqcScope][id]
+              || (scope === 'spot' ? legacySpotQAQC : null)
+              || {};
+            updated[qaqcScope][id] = JSON.parse(JSON.stringify({...existing, advice: newAdvice}));
           }
           dispatch(updatedProject({field: 'qaqc', value: updated}));
         }}
