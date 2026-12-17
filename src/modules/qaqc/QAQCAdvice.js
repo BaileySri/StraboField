@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {useToast} from 'react-native-toast-notifications';
@@ -55,6 +55,17 @@ const QAQCAdvice = ({advice}) => {
   const [sending, setSending] = useState(false);
   const [disagreeOpen, setDisagreeOpen] = useState(false);
   const [reasonText, setReasonText] = useState('');
+
+  // Reset reaction state when advice changes (e.g. switching spots or regenerating)
+  useEffect(() => {
+    if (advice?.event_id && loadDisagreedEventIds().has(advice.event_id)) {
+      setDone('disagree');
+    } else {
+      setDone(null);
+    }
+    setDisagreeOpen(false);
+    setReasonText('');
+  }, [advice?.event_id]);
 
   /* Derived Variables */
 

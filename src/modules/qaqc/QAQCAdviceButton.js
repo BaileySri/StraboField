@@ -1,11 +1,10 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
 import {useToast} from 'react-native-toast-notifications';
 import {useSelector} from 'react-redux';
 
 import {ADVICE_TIMEOUT_S, requestAdvice} from './qaqc_funcs';
-import QAQCAdvice from './QAQCAdvice';
 
 // A button that generates AI advice for ONE object, on demand.
 // scope is 'spot' | 'dataset' | 'project'; id is the spot or dataset id
@@ -13,7 +12,7 @@ import QAQCAdvice from './QAQCAdvice';
 // local LLM can take tens of seconds, so the button shows a loading state
 // for the full duration and never queues work for other objects.
 // onGenerated receives the {advice: {...}} payload so the parent can render it.
-const QAQCAdviceButton = ({scope, id, onGenerated}) => {
+const QAQCAdviceButton = ({advice, id, onGenerated, scope}) => {
   /* Data Hooks */
 
   const encodedLogin = useSelector(state => state.user.encoded_login);
@@ -22,25 +21,28 @@ const QAQCAdviceButton = ({scope, id, onGenerated}) => {
 
   /* Local State */
 
-  const [advice, setAdvice] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // Reset loading state when switching to a different object
+  useEffect(() => {
+    setLoading(false);
+  }, [id]);
 
   /* Event Handlers */
 
   const generate = async () => {
     if (loading) return;
     setLoading(true);
-    toast.show('Generating AI advice, this can take a minute...',
+    const toastId = toast.show('Generating AI advice, this can take a minute...',
       {type: 'normal', duration: ADVICE_TIMEOUT_S * 1000, placement: 'top'});
     try {
       const body = await requestAdvice(scope, id, projectId, encodedLogin);
-      setAdvice(body.advice);
       if (onGenerated) onGenerated(body.advice);
-      toast.dismiss();
+      toast.hide(toastId);
     }
     catch (err) {
       console.error('requestAdvice failed', err);
-      toast.dismiss();
+      toast.hide(toastId);
       toast.show(err.message || 'Could not generate advice.', {type: 'error', duration: 5000});
     }
     finally {

@@ -24,8 +24,8 @@ const QAQCBlock = ({scope, id, title}) => {
   const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
   const legacySpotQAQC = useSelector(state => state.spot.selectedSpot?.properties?.qaqc);
 
-  // On-demand AI advice for this object. Regenerated per object; not persisted.
-  const [advice, setAdvice] = useState(null);
+  // On-demand AI advice per object, keyed by id. Regenerated per object; not persisted.
+  const [adviceMap, setAdviceMap] = useState({});
 
   /* Derived Variables */
 
@@ -33,6 +33,8 @@ const QAQCBlock = ({scope, id, title}) => {
   if (scope === 'spot') block = projectQAQC.spots?.[id] || legacySpotQAQC;
   else if (scope === 'dataset') block = projectQAQC.datasets?.[id];
   else if (scope === 'project') block = projectQAQC.project;
+
+  const advice = adviceMap[id];
 
   const qaqc = resolveQAQC(block);
   const display = qaqc.display;
@@ -95,7 +97,12 @@ const QAQCBlock = ({scope, id, title}) => {
       )}
 
       {/* On-demand AI advice for this single object (spot, dataset, or project) */}
-      <QAQCAdviceButton scope={scope} id={id} onGenerated={setAdvice} />
+      <QAQCAdviceButton
+        advice={advice}
+        id={id}
+        onGenerated={(newAdvice) => setAdviceMap(prev => ({...prev, [id]: newAdvice}))}
+        scope={scope}
+      />
       <QAQCAdvice advice={advice} />
     </View>
   );
