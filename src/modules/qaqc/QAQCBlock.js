@@ -1,7 +1,7 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
-import {useSelector} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 
 import {
   FIXABILITY_LABELS,
@@ -11,6 +11,7 @@ import {
   SEVERITY_COLORS,
   SEVERITY_LABELS,
 } from './qaqcParse';
+import {updatedProject} from '../project/projects.slice';
 import QAQCAdvice from './QAQCAdvice';
 import QAQCAdviceButton from './QAQCAdviceButton';
 
@@ -21,11 +22,10 @@ import QAQCAdviceButton from './QAQCAdviceButton';
 const QAQCBlock = ({scope, id, title}) => {
   /* Data Hooks */
 
+  const dispatch = useDispatch();
   const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
+  const projectAIAdvice = useSelector(state => state.project.project?.ai_advice) || {};
   const legacySpotQAQC = useSelector(state => state.spot.selectedSpot?.properties?.qaqc);
-
-  // On-demand AI advice per object, keyed by id. Regenerated per object; not persisted.
-  const [adviceMap, setAdviceMap] = useState({});
 
   /* Derived Variables */
 
@@ -34,7 +34,7 @@ const QAQCBlock = ({scope, id, title}) => {
   else if (scope === 'dataset') block = projectQAQC.datasets?.[id];
   else if (scope === 'project') block = projectQAQC.project;
 
-  const advice = adviceMap[id];
+  const advice = projectAIAdvice[id];
 
   const qaqc = resolveQAQC(block);
   const display = qaqc.display;
@@ -100,7 +100,10 @@ const QAQCBlock = ({scope, id, title}) => {
       <QAQCAdviceButton
         advice={advice}
         id={id}
-        onGenerated={(newAdvice) => setAdviceMap(prev => ({...prev, [id]: newAdvice}))}
+        onGenerated={(newAdvice) => {
+          const updated = {...projectAIAdvice, [id]: newAdvice};
+          dispatch(updatedProject({field: 'ai_advice', value: updated}));
+        }}
         scope={scope}
       />
       <QAQCAdvice advice={advice} />
