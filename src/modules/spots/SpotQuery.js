@@ -30,6 +30,7 @@ const SpotQuery = ({
 
   const dispatch = useDispatch();
   const isTestingMode = useSelector(state => state.project.isTestingMode);
+  const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
   const listFilters = useSelector(state => state.mainMenu.listFilters);
   const recentViews = useSelector(state => state.spot.recentViews);
   const spots = useSelector(state => state.spot.spots);
@@ -119,7 +120,8 @@ const SpotQuery = ({
       [FILTERS.STRAT_SECTIONS]: s => !isEmpty(s.properties?.sed?.strat_section),
       [FILTERS.MAPPED_ON_STRAT_SECTION]: s => !isEmpty(s.properties?.strat_section_id),
       [FILTERS.MAPPED_ON_IMAGE_BASEMAP]: s => !isEmpty(s.properties?.image_basemap),
-      [FILTERS.QAQC]: s => !isEmpty(s.properties?.qaqc),
+      // Structured blocks live at project level, fall back to the legacy per-spot blob
+      [FILTERS.QAQC]: s => !isEmpty(projectQAQC.spots?.[s.properties.id]) || !isEmpty(s.properties?.qaqc),
     };
     Object.entries(dataFilterPredicates).forEach(([filter, predicate]) => {
       if (filter === FILTERS.QAQC && !isTestingMode) return;
@@ -185,7 +187,7 @@ const SpotQuery = ({
     setScopeText?.(scopeText);
     setSpotsFiltered(gotSpotsFiltered);
     updateSearch(undefined, gotSpotsFiltered);
-  }, [isTestingMode, pageFilter, recentViews, spots, spotsInMapExtentIds]);
+  }, [isTestingMode, pageFilter, projectQAQC, recentViews, spots, spotsInMapExtentIds]);
 
   // Let the map know a map-extent list is being viewed so it auto-recomputes the extent on move.
   useEffect(() => {

@@ -10,6 +10,7 @@ const usePage = () => {
 
   const isTestingMode = useSelector(state => state.project.isTestingMode);
   const reports = useSelector(state => state.project.project?.reports) || [];
+  const projectQAQC = useSelector(state => state.project.project?.qaqc) || {};
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
 
   const {getTagsAtSpot} = useTags();
@@ -58,6 +59,13 @@ const usePage = () => {
             isPopulated = true;
           }
           break;
+        case PAGE_KEYS.QAQC: {
+          // Structured blocks live at project level, fall back to the legacy per-spot blob
+          if (projectQAQC.spots?.[spot.properties.id] || spot.properties?.qaqc) {
+            isPopulated = true;
+          }
+          break;
+        }
         case PAGE_KEYS.DATA:
           if (!isEmpty(spot.properties?.data?.urls) || !isEmpty(spot.properties?.data?.tables)) {
             isPopulated = true;
