@@ -1,5 +1,5 @@
-import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import React, {useState} from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
@@ -19,7 +19,11 @@ import {updatedProject} from '../project/projects.slice';
 // The structured block lives in the project-level qaqc container, so every
 // scope reads state.project.project.qaac. A per-spot legacy block on the
 // spot's own properties is honored as a fallback for old data.
-const QAQCBlock = ({scope, id, title}) => {
+//
+// The detail (blocked banner, findings, advice) can be collapsed. At the
+// dataset and project scopes the card starts collapsed so a long block only
+// shows its status tag until tapped.
+const QAQCBlock = ({scope, id, title, defaultOpen = null}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
@@ -42,6 +46,9 @@ const QAQCBlock = ({scope, id, title}) => {
   const qaqc = resolveQAQC(block);
   const display = qaqc.display;
 
+  const [open, setOpen] = useState(
+    defaultOpen !== null ? defaultOpen : scope === 'spot');
+
   if (!qaqc.present) return null;
 
   const tierLabel = display?.tier_label || rulingLabel(qaqc.ruling);
@@ -50,7 +57,12 @@ const QAQCBlock = ({scope, id, title}) => {
 
   return (
     <View style={styles.card}>
-      <View style={styles.top}>
+      <Pressable
+        accessibilityLabel={open ? 'Collapse QAQC details' : 'Expand QAQC details'}
+        accessibilityRole='button'
+        onPress={() => setOpen(o => !o)}
+        style={styles.top}
+      >
         <View style={[styles.badge, {backgroundColor: rulingColor(qaqc.ruling)}]}>
           <Text style={styles.badgeText}>{tierLabel}</Text>
         </View>
@@ -58,7 +70,10 @@ const QAQCBlock = ({scope, id, title}) => {
         {score !== null && score !== undefined ? (
           <Text style={styles.score}>{score}</Text>
         ) : null}
-      </View>
+        {scope !== 'spot' ? (
+          <Text style={styles.caret}>{open ? '▾' : '▸'}</Text>
+        ) : null}
+      </Pressable>
 
       {display?.tooltip ? <Text style={styles.tooltip}>{display.tooltip}</Text> : null}
 
@@ -72,58 +87,78 @@ const QAQCBlock = ({scope, id, title}) => {
               ))}
             </View>
           ) : null}
+          {/* Show what is blocking this record when the block points
+              upstream at child records instead of a finding here. */}
+          {qaqc.criticalOrigins.length > 0 ? (
+            <View style={styles.origins}>
+              <Text style={styles.originsTitle}>Origin of the block:</Text>
+              {qaqc.criticalOrigins.map(origin => (
+                <Text key={origin.id} style={styles.originItem}>
+                  • {origin.name || `ID ${origin.id}`}
+                  {origin.spot_origins && origin.spot_origins.length > 0
+                    ? ` — spots ${(origin.spot_origins.map(
+                        s => s.name || `ID ${s.id}`)).join(', ')}`
+                    : ''}
+                </Text>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
-      {/* Findings grouped by purpose, same shape as the full QAQC screen */}
-      {qaqc.findingsByPurpose.length > 0 ? (
-        <View style={styles.findings}>
-          {qaqc.findingsByPurpose.map(group => (
-            <View key={group.key} style={styles.group}>
-              <Text style={styles.groupLabel}>{group.label}</Text>
-              {group.findings.map(f => (
-                <View key={f.rule_id} style={styles.finding}>
-                  <View style={styles.badges}>
-                    <View style={[styles.sevBadge, {backgroundColor: SEVERITY_COLORS[f.severity] || '#888'}]}>
-                      <Text style={styles.sevBadgeText}>{SEVERITY_LABELS[f.severity] || f.severity}</Text>
+      {open ? (
+        <>
+          {/* Findings grouped by purpose, same shape as the full QAQC screen */}
+          {qaqc.findingsByPurpose.length > 0 ? (
+            <View style={styles.findings}>
+              {qaqc.findingsByPurpose.map(group => (
+                <View key={group.key} style={styles.group}>
+                  <Text style={styles.groupLabel}>{group.label}</Text>
+                  {group.findings.map(f => (
+                    <View key={f.rule_id} style={styles.finding}>
+                      <View style={styles.badges}>
+                        <View style={[styles.sevBadge, {backgroundColor: SEVERITY_COLORS[f.severity] || '#888'}]}>
+                          <Text style={styles.sevBadgeText}>{SEVERITY_LABELS[f.severity] || f.severity}</Text>
+                        </View>
+                        <Text style={styles.fixLabel}>{FIXABILITY_LABELS[f.fixability] || f.fixability}</Text>
+                      </View>
+                      <Text numberOfLines={2} style={styles.findingText}>{f.message}</Text>
                     </View>
-                    <Text style={styles.fixLabel}>{FIXABILITY_LABELS[f.fixability] || f.fixability}</Text>
-                  </View>
-                  <Text numberOfLines={2} style={styles.findingText}>{f.message}</Text>
+                  ))}
                 </View>
               ))}
             </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.clean}>No issues found.</Text>
-      )}
+          ) : (
+            <Text style={styles.clean}>No issues found.</Text>
+          )}
 
-      {/* On-demand AI advice for this single object (spot, dataset, or project) */}
-      <QAQCAdviceButton
-        advice={advice}
-        id={id}
-        onGenerated={(newAdvice) => {
-          // Merge into the block already shown for this object. For spots the
-          // block may still live on the spot properties, so writing a fresh
-          // empty block here would shadow it and drop the findings.
-          const updated = JSON.parse(JSON.stringify(projectQAQC));
-          if (scope === 'project') {
-            if (!updated.project) updated.project = {};
-            updated.project.advice = newAdvice;
-          }
-          else {
-            if (!updated[qaqcScope]) updated[qaqcScope] = {};
-            const existing = updated[qaqcScope][id]
-              || (scope === 'spot' ? legacySpotQAQC : null)
-              || {};
-            updated[qaqcScope][id] = JSON.parse(JSON.stringify({...existing, advice: newAdvice}));
-          }
-          dispatch(updatedProject({field: 'qaqc', value: updated}));
-        }}
-        scope={scope}
-      />
-      <QAQCAdvice advice={advice} />
+          {/* On-demand AI advice for this single object (spot, dataset, or project) */}
+          <QAQCAdviceButton
+            advice={advice}
+            id={id}
+            onGenerated={(newAdvice) => {
+              // Merge into the block already shown for this object. For spots the
+              // block may still live on the spot properties, so writing a fresh
+              // empty block here would shadow it and drop the findings.
+              const updated = JSON.parse(JSON.stringify(projectQAQC));
+              if (scope === 'project') {
+                if (!updated.project) updated.project = {};
+                updated.project.advice = newAdvice;
+              }
+              else {
+                if (!updated[qaqcScope]) updated[qaqcScope] = {};
+                const existing = updated[qaqcScope][id]
+                  || (scope === 'spot' ? legacySpotQAQC : null)
+                  || {};
+                updated[qaqcScope][id] = JSON.parse(JSON.stringify({...existing, advice: newAdvice}));
+              }
+              dispatch(updatedProject({field: 'qaqc', value: updated}));
+            }}
+            scope={scope}
+          />
+          <QAQCAdvice advice={advice} />
+        </>
+      ) : null}
     </View>
   );
 };
@@ -175,6 +210,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
     padding: 10,
   },
+  caret: {
+    color: '#888888',
+    fontSize: 14,
+    marginLeft: 6,
+  },
   clean: {
     color: '#2e8b57',
     fontSize: 12,
@@ -200,6 +240,19 @@ const styles = StyleSheet.create({
     color: '#2471a3',
     fontSize: 12,
     fontWeight: '500',
+  },
+  originItem: {
+    color: '#7b241c',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  origins: {
+    marginTop: 4,
+  },
+  originsTitle: {
+    color: '#7b241c',
+    fontSize: 11,
+    fontWeight: '700',
   },
   score: {
     color: '#333333',

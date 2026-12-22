@@ -146,10 +146,10 @@ export const groupFindingsByPurpose = (findings, purposeLabels) => {
 export const resolveQAQC = (block) => {
   const empty = {
     present: false, ruling: null, complete: null, critical_origin: false,
-    display: null, purposes: [], purposeLabels: {}, findings: [],
-    findingsByPurpose: [], nIssues: 0, nRichness: 0, child_counts: null,
-    empty: false, notes: null, timestamp: null, version: null,
-    advice: null, mlModel: null,
+    criticalOrigins: [], display: null, purposes: [], purposeLabels: {},
+    findings: [], findingsByPurpose: [], nIssues: 0, nRichness: 0,
+    child_counts: null, empty: false, notes: null, timestamp: null,
+    version: null, advice: null, mlModel: null,
   };
   if (!block || typeof block !== 'object') return empty;
 
@@ -187,6 +187,11 @@ export const resolveQAQC = (block) => {
     ruling: block.ruling || null,
     complete: typeof block.complete === 'boolean' ? block.complete : null,
     critical_origin: !!block.critical_origin,
+    // For dataset blocks this lists the spots whose critical_origin caps the
+    // dataset. For project blocks it lists the datasets, each with its own
+    // spot_origins one level deeper.
+    criticalOrigins: Array.isArray(block.critical_origins)
+      ? block.critical_origins : [],
     display: block.display || null,
     purposes: (block.purposes || []).map(pid => ({
       id: pid,
