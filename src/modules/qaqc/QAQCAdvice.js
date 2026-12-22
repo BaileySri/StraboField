@@ -60,7 +60,8 @@ const QAQCAdvice = ({advice}) => {
   useEffect(() => {
     if (advice?.event_id && loadDisagreedEventIds().has(advice.event_id)) {
       setDone('disagree');
-    } else {
+    }
+ else {
       setDone(null);
     }
     setDisagreeOpen(false);
@@ -141,7 +142,23 @@ const QAQCAdvice = ({advice}) => {
       ) : null}
 
       {advice.dropped_by_gate ? (
-        <Text style={styles.dropped}>{advice.dropped_by_gate} suggestion(s) were filtered out by the validation gate (unverifiable fields).</Text>
+        <View style={styles.droppedBox}>
+          <Text style={styles.dropped}>{advice.dropped_by_gate} suggestion(s) were filtered out by the validation gate (unverifiable fields).</Text>
+          {/* Testing aid. Show what the gate rejected so testers can spot
+              useful content the gate is throwing away. */}
+          {(advice.dropped_items || []).map((d, index) => (
+            <View key={index} style={styles.droppedItem}>
+              <Text style={styles.droppedItemHead}>
+                {d.field || 'spot'}{d.action ? `: ${d.action}` : ''}
+              </Text>
+              {d.reason ? <Text style={styles.droppedItemReason}>{d.reason}</Text> : null}
+              {d.raw ? <Text style={styles.droppedItemReason}>{d.raw}</Text> : null}
+              {(d.issues || []).map((issue, i) => (
+                <Text key={i} style={styles.droppedItemIssue}>dropped: {issue}</Text>
+              ))}
+            </View>
+          ))}
+        </View>
       ) : null}
 
       {/* Agree/disagree reaction */}
@@ -210,7 +227,31 @@ const styles = StyleSheet.create({
     color: '#888888',
     fontSize: 10,
     fontStyle: 'italic',
+  },
+  droppedBox: {
+    backgroundColor: '#f0f0f0',
+    borderRadius: 4,
     marginTop: 6,
+    padding: 6,
+  },
+  droppedItem: {
+    borderTopColor: '#dddddd',
+    borderTopWidth: 1,
+    marginTop: 4,
+    paddingTop: 4,
+  },
+  droppedItemHead: {
+    color: '#555555',
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  droppedItemIssue: {
+    color: '#b03a2e',
+    fontSize: 10,
+  },
+  droppedItemReason: {
+    color: '#777777',
+    fontSize: 10,
   },
   header: {
     alignItems: 'center',

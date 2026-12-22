@@ -77,6 +77,26 @@ const QAQCBlock = ({scope, id, title, defaultOpen = null}) => {
 
       {display?.tooltip ? <Text style={styles.tooltip}>{display.tooltip}</Text> : null}
 
+      {/* Spot completeness summary, dataset scope only. Kept outside the
+          toggle so the numbers show while the card is collapsed. */}
+      {scope === 'dataset' && qaqc.completeness ? (
+        <View style={styles.stats}>
+          <Text style={styles.statText}>
+            {`total ${qaqc.completeness.total}`}
+            {`  ·  incomplete ${qaqc.completeness.incomplete}`}
+            {`  ·  good ${qaqc.completeness.good}`}
+            {`  ·  great ${qaqc.completeness.great}`}
+            {`  ·  excellent ${qaqc.completeness.excellent}`}
+          </Text>
+          {qaqc.completeness.completeness_score !== undefined ? (
+            <Text style={styles.statText}>
+              {`complete ${(qaqc.completeness.prop_complete * 100).toFixed(1)}%`
+                + `  ·  completeness score ${qaqc.completeness.completeness_score.toFixed(1)}`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       {blocked ? (
         <View style={styles.blocked}>
           <Text style={styles.blockedTitle}>BLOCKED</Text>
@@ -128,8 +148,10 @@ const QAQCBlock = ({scope, id, title, defaultOpen = null}) => {
                 </View>
               ))}
             </View>
-          ) : (
+          ) : qaqc.ruling ? (
             <Text style={styles.clean}>No issues found.</Text>
+          ) : (
+            <Text style={styles.clean}>No QAQC result for this scope yet.</Text>
           )}
 
           {/* On-demand AI advice for this single object (spot, dataset, or project) */}
@@ -270,6 +292,17 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
+  },
+  statText: {
+    color: '#555555',
+    fontSize: 11,
+  },
+  stats: {
+    backgroundColor: '#f4f6f7',
+    borderRadius: 4,
+    marginBottom: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
   },
   title: {
     color: '#333333',

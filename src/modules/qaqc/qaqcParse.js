@@ -146,7 +146,8 @@ export const groupFindingsByPurpose = (findings, purposeLabels) => {
 export const resolveQAQC = (block) => {
   const empty = {
     present: false, ruling: null, complete: null, critical_origin: false,
-    criticalOrigins: [], display: null, purposes: [], purposeLabels: {},
+    criticalOrigins: [], completeness: null, display: null, purposes: [],
+    purposeLabels: {},
     findings: [], findingsByPurpose: [], nIssues: 0, nRichness: 0,
     child_counts: null, empty: false, notes: null, timestamp: null,
     version: null, advice: null, mlModel: null,
@@ -165,7 +166,7 @@ export const resolveQAQC = (block) => {
       ...empty,
       present: parsed.ruling !== null || factors.length > 0,
       ruling: parsed.ruling,
-      complete: parsed.ruling ? RULING_RANK[parsed.ruling] >= RULING_RANK['good'] : null,
+      complete: parsed.ruling ? RULING_RANK[parsed.ruling] >= RULING_RANK.good : null,
       findings: factors,
       findingsByPurpose: groupFindingsByPurpose(factors),
       nIssues: factors.length,
@@ -192,6 +193,9 @@ export const resolveQAQC = (block) => {
     // spot_origins one level deeper.
     criticalOrigins: Array.isArray(block.critical_origins)
       ? block.critical_origins : [],
+    // Per-tier spot counts plus the completeness score, dataset blocks only.
+    completeness: (block.completeness && typeof block.completeness === 'object')
+      ? block.completeness : null,
     display: block.display || null,
     purposes: (block.purposes || []).map(pid => ({
       id: pid,
